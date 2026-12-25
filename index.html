@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expectations</title>
+    <!-- Police Google Fonts : Nunito (ronde, douce et très lisible) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Nunito', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        cream: '#FAF8F5',
+                        ink: '#3A3532',
+                        muted: '#8A817C',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAF8F5;
+            color: #3A3532;
+            font-family: 'Nunito', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Transitions douces et animations des modales */
+        .modal-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .modal-panel {
+            transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+        }
+        .modal-hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .modal-hidden .modal-panel {
+            transform: scale(0.94) translateY(12px);
+            opacity: 0;
+        }
+
+        /* Effet tactile sur les cartes d'événements */
+        .event-card {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+        }
+        .event-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px -8px rgba(58, 53, 50, 0.10);
+        }
+        .event-card:active {
+            transform: scale(0.985);
+        }
+
+        /* Style discret pour l'input color natif */
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            padding: 0;
+            background: none;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        input[type="color"]::-webkit-color-swatch {
+            border: 2px solid rgba(58, 53, 50, 0.12);
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased pb-28">
+
+    <!-- En-tête principal -->
+    <header class="max-w-2xl mx-auto px-5 pt-8 pb-6 flex items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-ink">
+                À venir ✨
+            </h1>
+            <p id="summary-text" class="text-sm sm:text-base font-semibold text-muted mt-1">
+                Chargement de tes événements...
+            </p>
+        </div>
+
+        <!-- Bouton pour ouvrir la gestion des Types -->
+        <button id="btn-open-types" type="button"
+            class="flex items-center gap-2 bg-white hover:bg-stone-50 active:scale-95 transition text-ink font-bold text-sm sm:text-base px-4 py-2.5 rounded-2xl shadow-sm border border-stone-200/70">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+            </svg>
+            <span>Types</span>
+        </button>
+    </header>
+
+    <!-- Conteneur de la liste des événements -->
+    <main class="max-w-2xl mx-auto px-5">
+        <div id="events-list" class="flex flex-col gap-4">
+            <!-- Les cartes d'événements sont injectées ici par JS -->
+        </div>
+
+        <!-- État vide -->
+        <div id="empty-state" class="hidden text-center py-16 px-6 bg-white/60 rounded-3xl border border-dashed border-stone-300 mt-4">
+            <div class="text-5xl mb-3">🌤️</div>
+            <h2 class="text-xl font-extrabold text-ink">Aucun événement prévu</h2>
+            <p class="text-muted font-medium mt-1">Appuie sur le bouton <strong>+</strong> en bas à droite pour ajouter ton prochain compte à rebours.</p>
+        </div>
+    </main>
+
+    <!-- Bouton flottant (+) en bas à droite -->
+    <button id="btn-add-event" type="button" aria-label="Ajouter un événement"
+        class="fixed bottom-6 right-6 sm:bottom-8 sm:right-8 w-16 h-16 rounded-full bg-[#3A3532] hover:bg-[#4f4844] text-white shadow-xl shadow-stone-900/20 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 z-30">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+        </svg>
+    </button>
+
+    <!-- MODALE : Ajouter / Modifier un événement -->
+    <div id="event-modal" class="modal-backdrop modal-hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-stone-900/30 backdrop-blur-[2px] p-0 sm:p-4">
+        <div class="modal-panel bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 sm:p-7 shadow-2xl">
+            <div class="flex items-center justify-between mb-5">
+                <h2 id="event-modal-title" class="text-2xl font-black text-ink">Nouvel événement</h2>
+                <button type="button" data-close-modal="event-modal" class="p-2 rounded-full hover:bg-stone-100 text-muted transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <form id="event-form" class="space-y-5">
+                <input type="hidden" id="event-id">
+
+                <div>
+                    <label for="event-title" class="block text-sm font-bold text-muted mb-1.5">Titre de l'événement</label>
+                    <input type="text" id="event-title" required placeholder="Ex : Vacances à la mer"
+                        class="w-full px-4 py-3.5 rounded-2xl bg-cream border-2 border-transparent focus:border-stone-300 focus:bg-white outline-none font-bold text-lg text-ink transition">
+                </div>
+
+                <div>
+                    <label for="event-date" class="block text-sm font-bold text-muted mb-1.5">Date cible</label>
+                    <input type="date" id="event-date" required
+                        class="w-full px-4 py-3.5 rounded-2xl bg-cream border-2 border-transparent focus:border-stone-300 focus:bg-white outline-none font-bold text-lg text-ink transition">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-muted mb-2">Type</label>
+                    <div id="event-type-selector" class="flex flex-wrap gap-2">
+                        <!-- Pastilles de types générées dynamiquement -->
+                    </div>
+                    <input type="hidden" id="event-type-id" required>
+                </div>
+
+                <div class="flex items-center gap-3 pt-2">
+                    <button id="btn-delete-event" type="button"
+                        class="hidden px-4 py-3.5 rounded-2xl bg-red-50 hover:bg-red-100 text-red-500 font-extrabold transition">
+                        Supprimer
+                    </button>
+                    <button type="submit"
+                        class="flex-1 px-5 py-3.5 rounded-2xl bg-[#3A3532] hover:bg-[#4f4844] text-white font-extrabold text-lg shadow-md transition active:scale-[0.98]">
+                        Enregistrer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODALE : Gérer les Types & Couleurs Pastel -->
+    <div id="types-modal" class="modal-backdrop modal-hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-stone-900/30 backdrop-blur-[2px] p-0 sm:p-4">
+        <div class="modal-panel bg-white w-full sm:max-w-lg max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-3xl p-6 sm:p-7 shadow-2xl">
+            <div class="flex items-center justify-between mb-4 shrink-0">
+                <h2 class="text-2xl font-black text-ink">Types & Couleurs</h2>
+                <button type="button" data-close-modal="types-modal" class="p-2 rounded-full hover:bg-stone-100 text-muted transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Liste scrollable des types existants -->
+            <div id="types-list" class="space-y-3 overflow-y-auto pr-1 flex-1 mb-5">
+                <!-- Généré dynamiquement -->
+            </div>
+
+            <!-- Formulaire pour ajouter un nouveau type -->
+            <div class="pt-4 border-t border-stone-100 shrink-0">
+                <p class="text-sm font-bold text-muted mb-2.5">Ajouter un nouveau type</p>
+                <form id="add-type-form" class="space-y-3">
+                    <div class="flex gap-2">
+                        <input type="text" id="new-type-name" required placeholder="Ex : Sport, Concert, Famille..."
+                            class="flex-1 px-4 py-2.5 rounded-2xl bg-cream border-2 border-transparent focus:border-stone-300 focus:bg-white outline-none font-bold text-ink transition">
+                        <button type="submit"
+                            class="px-5 py-2.5 rounded-2xl bg-[#3A3532] hover:bg-[#4f4844] text-white font-extrabold transition active:scale-95">
+                            Ajouter
+                        </button>
+                    </div>
+
+                    <!-- Palette pastel pour le nouveau type -->
+                    <div class="flex items-center justify-between flex-wrap gap-2">
+                        <div id="new-type-palette" class="flex flex-wrap gap-2">
+                            <!-- Pastilles de couleurs pastel -->
+                        </div>
+                        <label class="flex items-center gap-1.5 text-xs font-bold text-muted cursor-pointer bg-cream px-2.5 py-1.5 rounded-full">
+                            <input type="color" id="new-type-color" value="#FFD6E0" class="w-5 h-5 cursor-pointer">
+                            <span>Libre</span>
+                        </label>
+                    </div>
+                </form>
+
+                <!-- Zone discrète Export / Import JSON -->
+                <div class="mt-5 pt-4 border-t border-stone-100 flex items-center justify-between text-xs font-bold text-muted">
+                    <span>Sauvegarde locale</span>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-export-json" type="button" class="px-3 py-1.5 rounded-xl bg-cream hover:bg-stone-200/70 text-ink transition">
+                            Exporter JSON
+                        </button>
+                        <label class="px-3 py-1.5 rounded-xl bg-cream hover:bg-stone-200/70 text-ink transition cursor-pointer">
+                            Importer JSON
+                            <input id="input-import-json" type="file" accept=".json" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast (remplace alert/confirm) -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#3A3532] text-white font-bold text-sm shadow-lg opacity-0 pointer-events-none transition-all duration-300 -translate-y-3">
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // Clés de stockage dans localStorage
+            const STORAGE_KEY_EVENTS = 'pastel_countdown_events_v1';
+            const STORAGE_KEY_TYPES = 'pastel_countdown_types_v1';
+
+            // Palette pastel prédéfinie pour le sélecteur de couleurs
+            const PASTEL_PALETTE = [
+                '#FFD6E0', // Rose poudré
+                '#FFE0B5', // Pêche douce
+                '#FFF1B8', // Citron pastel
+                '#D4F0C0', // Sauge / Pistache
+                '#C7F2E3', // Menthe fraîche
+                '#CBE8F6', // Bleu ciel
+                '#E2D4F8', // Lavande
+                '#FCD5CE', // Corail doux
+                '#EAE4DC'  // Lin / Crème
+            ];
+
+            // Utilitaire pour obtenir une date décalée de N jours au format YYYY-MM-DD
+            function getOffsetDateString(daysOffset) {
+                const d = new Date();
+                d.setHours(0, 0, 0, 0);
+                d.setDate(d.getDate() + daysOffset);
+                const year = d.getFullYear();
+                const month = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+
+            // Types par défaut
+            const DEFAULT_TYPES = [
+                { id: 'type_vacances', name: 'Vacances', color: '#CBE8F6' },
+                { id: 'type_fete', name: 'Fête', color: '#FFD6E0' },
+                { id: 'type_perso', name: 'Perso', color: '#C7F2E3' },
+                { id: 'type_projet', name: 'Projet', color: '#E2D4F8' }
+            ];
+
+            // Événements d'exemple (si le localStorage est vide au premier chargement)
+            function getDefaultEvents() {
+                return [
+                    { id: 'ev_1', title: 'Dîner avec les amis', date: getOffsetDateString(0), typeId: 'type_fete' },
+                    { id: 'ev_2', title: 'Weekend à la montagne', date: getOffsetDateString(14), typeId: 'type_vacances' },
+                    { id: 'ev_3', title: 'Lancement du projet perso', date: getOffsetDateString(38), typeId: 'type_projet' },
+                    { id: 'ev_4', title: 'Anniversaire de Camille', date: getOffsetDateString(72), typeId: 'type_fete' }
+                ];
+            }
+
+            // État de l'application
+            let types = [];
+            let events = [];
+            let selectedNewTypeColor = PASTEL_PALETTE[0];
+
+            // Éléments du DOM
+            const eventsListEl = document.getElementById('events-list');
+            const emptyStateEl = document.getElementById('empty-state');
+            const summaryTextEl = document.getElementById('summary-text');
+
+            const eventModal = document.getElementById('event-modal');
+            const eventModalTitle = document.getElementById('event-modal-title');
+            const eventForm = document.getElementById('event-form');
+            const eventIdInput = document.getElementById('event-id');
+            const eventTitleInput = document.getElementById('event-title');
+            const eventDateInput = document.getElementById('event-date');
+            const eventTypeIdInput = document.getElementById('event-type-id');
+            const eventTypeSelector = document.getElementById('event-type-selector');
+            const btnDeleteEvent = document.getElementById('btn-delete-event');
+
+            const typesModal = document.getElementById('types-modal');
+            const typesListEl = document.getElementById('types-list');
+            const addTypeForm = document.getElementById('add-type-form');
+            const newTypeNameInput = document.getElementById('new-type-name');
+            const newTypeColorInput = document.getElementById('new-type-color');
+            const newTypePaletteEl = document.getElementById('new-type-palette');
+
+            const toastEl = document.getElementById('toast');
+            let toastTimeout = null;
+
+            // Afficher une notification toast discrète
+            function showToast(message) {
+                toastEl.textContent = message;
+                toastEl.classList.remove('opacity-0', '-translate-y-3');
+                toastEl.classList.add('opacity-100', 'translate-y-0');
+                clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    toastEl.classList.add('opacity-0', '-translate-y-3');
+                    toastEl.classList.remove('opacity-100', 'translate-y-0');
+                }, 2400);
+            }
+
+            // Charger les données depuis localStorage
+            function loadData() {
+                try {
+                    const savedTypes = localStorage.getItem(STORAGE_KEY_TYPES);
+                    const savedEvents = localStorage.getItem(STORAGE_KEY_EVENTS);
+
+                    types = savedTypes ? JSON.parse(savedTypes) : DEFAULT_TYPES;
+                    events = savedEvents ? JSON.parse(savedEvents) : getDefaultEvents();
+
+                    if (!savedTypes) saveTypes();
+                    if (!savedEvents) saveEvents();
+                } catch (e) {
+                    console.error('Erreur de lecture localStorage:', e);
+                    types = [...DEFAULT_TYPES];
+                    events = getDefaultEvents();
+                }
+            }
+
+            function saveTypes() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_TYPES, JSON.stringify(types));
+                } catch (e) {
+                    console.error('Erreur sauvegarde types:', e);
+                }
+            }
+
+            function saveEvents() {
+                try {
+                    localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(events));
+                } catch (e) {
+                    console.error('Erreur sauvegarde événements:', e);
+                }
+            }
+
+            // Calculer la différence en jours entre aujourd'hui (00:00) et une date YYYY-MM-DD
+            function getDaysDiff(dateStr) {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+
+                const [y, m, d] = dateStr.split('-').map(Number);
+                const target = new Date(y, m - 1, d);
+                target.setHours(0, 0, 0, 0);
+
+                const diffMs = target.getTime() - today.getTime();
+                return Math.round(diffMs / (1000 * 60 * 60 * 24));
+            }
+
+            // Formater le texte du compte à rebours
+            function formatCountdown(days) {
+                if (days === 0) return { label: "Aujourd'hui !", sub: 'C\'est le jour J', isToday: true, isPast: false };
+                if (days === 1) return { label: 'Demain', sub: 'J-1', isToday: false, isPast: false };
+                if (days > 1) return { label: `J-${days}`, sub: `${days} jours restants`, isToday: false, isPast: false };
+                return { label: `J+${Math.abs(days)}`, sub: 'Passé', isToday: false, isPast: true };
+            }
+
+            // Formater une date lisible en français (ex: "ven. 12 mars 2027")
+            function formatDateFR(dateStr) {
+                const [y, m, d] = dateStr.split('-').map(Number);
+                const dateObj = new Date(y, m - 1, d);
+                return dateObj.toLocaleDateString('fr-FR', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: dateObj.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
+                });
+            }
+
+            // Trouver un type par son ID (avec fallback propre)
+            function getTypeById(typeId) {
+                return types.find(t => t.id === typeId) || { id: 'default', name: 'Autre', color: '#EAE4DC' };
+            }
+
+            // Afficher la liste des événements triés par date croissante
+            function renderEvents() {
+                eventsListEl.innerHTML = '';
+
+                const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date));
+
+                if (sorted.length === 0) {
+                    emptyStateEl.classList.remove('hidden');
+                    summaryTextEl.textContent = 'Prêt pour de nouveaux projets';
+                    return;
+                }
+
+                emptyStateEl.classList.add('hidden');
+                const upcomingCount = sorted.filter(ev => getDaysDiff(ev.date) >= 0).length;
+                summaryTextEl.textContent = upcomingCount > 1
+                    ? `${upcomingCount} événements à venir`
+                    : upcomingCount === 1
+                        ? `1 événement à venir`
+                        : `${sorted.length} événement${sorted.length > 1 ? 's' : ''} passé${sorted.length > 1 ? 's' : ''}`;
+
+                sorted.forEach(ev => {
+                    const type = getTypeById(ev.typeId);
+                    const days = getDaysDiff(ev.date);
+                    const cd = formatCountdown(days);
+
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = `event-card w-full text-left flex items-center justify-between gap-4 p-5 sm:p-6 rounded-3xl shadow-sm border border-black/[0.04] cursor-pointer ${cd.isPast ? 'opacity-65' : ''}`;
+                    card.style.backgroundColor = type.color;
+
+                    card.innerHTML = `
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center flex-wrap gap-2 mb-1.5">
+                                <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-extrabold tracking-wide bg-white/65 text-ink/80">
+                                    ${escapeHtml(type.name)}
+                                </span>
+                                <span class="text-xs font-bold text-ink/55 capitalize">
+                                    ${formatDateFR(ev.date)}
+                                </span>
+                            </div>
+                            <h3 class="text-xl sm:text-2xl font-black text-ink leading-tight break-words">
+                                ${escapeHtml(ev.title)}
+                            </h3>
+                        </div>
+                        <div class="shrink-0 text-right pl-2">
+                            <div class="text-2xl sm:text-3xl font-black tracking-tight text-ink leading-none">
+                                ${cd.label}
+                            </div>
+                            <div class="text-xs font-bold text-ink/55 mt-1">
+                                ${cd.sub}
+                            </div>
+                        </div>
+                    `;
+
+                    card.addEventListener('click', () => openEventModal(ev));
+                    eventsListEl.appendChild(card);
+                });
+            }
+
+            // Échapper le HTML pour éviter toute injection
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            // Ouvrir / Fermer les modales
+            function openModal(modal) {
+                modal.classList.remove('modal-hidden');
+            }
+            function closeModal(modal) {
+                modal.classList.add('modal-hidden');
+            }
+
+            document.querySelectorAll('[data-close-modal]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = document.getElementById(btn.getAttribute('data-close-modal'));
+                    if (target) closeModal(target);
+                });
+            });
+
+            [eventModal, typesModal].forEach(modal => {
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) closeModal(modal);
+                });
+            });
+
+            // Générer les boutons pastilles de types dans la modale événement
+            function renderTypeSelector(selectedId) {
+                eventTypeSelector.innerHTML = '';
+                const fallbackId = types.length > 0 ? types[0].id : '';
+                const activeId = types.some(t => t.id === selectedId) ? selectedId : fallbackId;
+                eventTypeIdInput.value = activeId;
+
+                types.forEach(type => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    const isSelected = type.id === activeId;
+                    btn.className = `px-3.5 py-2 rounded-2xl text-sm font-extrabold transition flex items-center gap-2 border-2 ${isSelected ? 'border-ink scale-[1.03] shadow-sm' : 'border-transparent opacity-75 hover:opacity-100'}`;
+                    btn.style.backgroundColor = type.color;
+                    btn.textContent = type.name;
+                    btn.addEventListener('click', () => {
+                        renderTypeSelector(type.id);
+                    });
+                    eventTypeSelector.appendChild(btn);
+                });
+            }
+
+            // Ouvrir la modale d'ajout / édition d'événement
+            function openEventModal(existingEvent = null) {
+                if (existingEvent) {
+                    eventModalTitle.textContent = 'Modifier l\'événement';
+                    eventIdInput.value = existingEvent.id;
+                    eventTitleInput.value = existingEvent.title;
+                    eventDateInput.value = existingEvent.date;
+                    renderTypeSelector(existingEvent.typeId);
+                    btnDeleteEvent.classList.remove('hidden');
+                } else {
+                    eventModalTitle.textContent = 'Nouvel événement';
+                    eventIdInput.value = '';
+                    eventTitleInput.value = '';
+                    eventDateInput.value = getOffsetDateString(7);
+                    renderTypeSelector(types[0]?.id || '');
+                    btnDeleteEvent.classList.add('hidden');
+                }
+                openModal(eventModal);
+                setTimeout(() => eventTitleInput.focus(), 120);
+            }
+
+            document.getElementById('btn-add-event').addEventListener('click', () => openEventModal(null));
+
+            // Sauvegarde d'un événement (ajout ou édition)
+            eventForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const id = eventIdInput.value;
+                const title = eventTitleInput.value.trim();
+                const date = eventDateInput.value;
+                const typeId = eventTypeIdInput.value;
+
+                if (!title || !date) return;
+
+                if (id) {
+                    const idx = events.findIndex(ev => ev.id === id);
+                    if (idx !== -1) {
+                        events[idx] = { ...events[idx], title, date, typeId };
+                        showToast('Événement mis à jour');
+                    }
+                } else {
+                    events.push({
+                        id: 'ev_' + Date.now(),
+                        title,
+                        date,
+                        typeId
+                    });
+                    showToast('Événement ajouté');
+                }
+
+                saveEvents();
+                renderEvents();
+                closeModal(eventModal);
+            });
+
+            // Suppression d'un événement
+            btnDeleteEvent.addEventListener('click', () => {
+                const id = eventIdInput.value;
+                if (!id) return;
+                events = events.filter(ev => ev.id !== id);
+                saveEvents();
+                renderEvents();
+                closeModal(eventModal);
+                showToast('Événement supprimé');
+            });
+
+            // --- Gestion des TYPES ---
+
+            function renderNewTypePalette() {
+                newTypePaletteEl.innerHTML = '';
+                PASTEL_PALETTE.forEach(color => {
+                    const swatch = document.createElement('button');
+                    swatch.type = 'button';
+                    const isSelected = color.toLowerCase() === selectedNewTypeColor.toLowerCase();
+                    swatch.className = `w-7 h-7 rounded-full transition transform hover:scale-110 ${isSelected ? 'ring-2 ring-offset-2 ring-ink scale-110' : 'ring-1 ring-black/10'}`;
+                    swatch.style.backgroundColor = color;
+                    swatch.addEventListener('click', () => {
+                        selectedNewTypeColor = color;
+                        newTypeColorInput.value = color;
+                        renderNewTypePalette();
+                    });
+                    newTypePaletteEl.appendChild(swatch);
+                });
+            }
+
+            newTypeColorInput.addEventListener('input', (e) => {
+                selectedNewTypeColor = e.target.value;
+                renderNewTypePalette();
+            });
+
+            function renderTypesList() {
+                typesListEl.innerHTML = '';
+
+                types.forEach(type => {
+                    const row = document.createElement('div');
+                    row.className = 'p-3 rounded-2xl bg-cream/80 border border-stone-200/60 flex flex-col gap-2.5';
+
+                    const topRow = document.createElement('div');
+                    topRow.className = 'flex items-center gap-2.5';
+
+                    const colorInput = document.createElement('input');
+                    colorInput.type = 'color';
+                    colorInput.value = type.color;
+                    colorInput.className = 'w-8 h-8 rounded-full cursor-pointer shrink-0';
+                    colorInput.addEventListener('input', (e) => {
+                        type.color = e.target.value;
+                        saveTypes();
+                        renderEvents();
+                    });
+
+                    const nameInput = document.createElement('input');
+                    nameInput.type = 'text';
+                    nameInput.value = type.name;
+                    nameInput.className = 'flex-1 bg-white px-3 py-1.5 rounded-xl font-bold text-ink border border-transparent focus:border-stone-300 outline-none';
+                    nameInput.addEventListener('change', (e) => {
+                        const val = e.target.value.trim();
+                        if (val) {
+                            type.name = val;
+                            saveTypes();
+                            renderEvents();
+                        } else {
+                            e.target.value = type.name;
+                        }
+                    });
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.title = 'Supprimer ce type';
+                    deleteBtn.className = 'p-2 rounded-xl text-muted hover:text-red-500 hover:bg-red-50 transition';
+                    deleteBtn.innerHTML = `
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    `;
+                    deleteBtn.addEventListener('click', () => {
+                        if (types.length <= 1) {
+                            showToast('Il faut garder au moins un type');
+                            return;
+                        }
+                        types = types.filter(t => t.id !== type.id);
+                        saveTypes();
+                        renderTypesList();
+                        renderEvents();
+                        showToast('Type supprimé');
+                    });
+
+                    topRow.appendChild(colorInput);
+                    topRow.appendChild(nameInput);
+                    topRow.appendChild(deleteBtn);
+
+                    // Mini palette pastel pour changer rapidement la couleur de ce type
+                    const paletteRow = document.createElement('div');
+                    paletteRow.className = 'flex items-center gap-1.5 pl-10 flex-wrap';
+                    PASTEL_PALETTE.forEach(c => {
+                        const dot = document.createElement('button');
+                        dot.type = 'button';
+                        dot.className = `w-5 h-5 rounded-full transition hover:scale-110 ${c.toLowerCase() === type.color.toLowerCase() ? 'ring-2 ring-offset-1 ring-ink' : 'ring-1 ring-black/10'}`;
+                        dot.style.backgroundColor = c;
+                        dot.addEventListener('click', () => {
+                            type.color = c;
+                            colorInput.value = c;
+                            saveTypes();
+                            renderTypesList();
+                            renderEvents();
+                        });
+                        paletteRow.appendChild(dot);
+                    });
+
+                    row.appendChild(topRow);
+                    row.appendChild(paletteRow);
+                    typesListEl.appendChild(row);
+                });
+            }
+
+            document.getElementById('btn-open-types').addEventListener('click', () => {
+                renderTypesList();
+                renderNewTypePalette();
+                openModal(typesModal);
+            });
+
+            addTypeForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const name = newTypeNameInput.value.trim();
+                if (!name) return;
+
+                types.push({
+                    id: 'type_' + Date.now(),
+                    name,
+                    color: selectedNewTypeColor
+                });
+
+                newTypeNameInput.value = '';
+                // Choisir une autre couleur pastel au hasard pour le prochain ajout
+                selectedNewTypeColor = PASTEL_PALETTE[types.length % PASTEL_PALETTE.length];
+                newTypeColorInput.value = selectedNewTypeColor;
+
+                saveTypes();
+                renderTypesList();
+                renderNewTypePalette();
+                renderEvents();
+                showToast('Nouveau type ajouté');
+            });
+
+            // --- Export / Import JSON ---
+            document.getElementById('btn-export-json').addEventListener('click', () => {
+                const payload = {
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    types,
+                    events
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `comptes-a-rebours-${getOffsetDateString(0)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast('Sauvegarde exportée');
+            });
+
+            document.getElementById('input-import-json').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = JSON.parse(event.target.result);
+                        if (Array.isArray(data.types) && Array.isArray(data.events)) {
+                            types = data.types;
+                            events = data.events;
+                            saveTypes();
+                            saveEvents();
+                            renderTypesList();
+                            renderEvents();
+                            showToast('Données importées avec succès !');
+                        } else {
+                            showToast('Format de fichier invalide');
+                        }
+                    } catch (err) {
+                        showToast('Impossible de lire ce fichier JSON');
+                    }
+                    e.target.value = '';
+                };
+                reader.readAsText(file);
+            });
+
+            // Initialisation au chargement
+            loadData();
+            renderEvents();
+            renderNewTypePalette();
+        })();
+    </script>
+</body>
+</html>
